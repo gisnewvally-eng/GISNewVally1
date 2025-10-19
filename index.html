@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>خريطة مجمع المصالح الحكومية بمحافظة الوادي الجديد</title>
+
+<!-- شعار -->
+<link rel="icon" type="image/png" href="logo.png">
+
+<!-- مكتبات Leaflet -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.locatecontrol/dist/L.Control.Locate.min.css"/>
+<script src="https://unpkg.com/leaflet.locatecontrol/dist/L.Control.Locate.min.js"></script>
+
+<style>
+body {
+  margin: 0; direction: rtl;
+  font-family: "Cairo", sans-serif;
+  background: #f2f2f2;
+}
+#map { height: 100vh; width: 100%; }
+
+/* ====== العنوان الرئيسي ====== */
+header {
+  position: fixed; top: 0; width: 100%;
+  display: flex; justify-content: center; align-items: center;
+  background: linear-gradient(90deg, #228B22, #32CD32);
+  color: white; padding: 10px;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.25);
+  z-index: 2000;
+}
+header img { height: 55px; margin-left: 10px; }
+h1 { font-size: 20px; margin: 0; }
+
+footer {
+  background:#222; color:#fff; text-align:center;
+  padding:10px; font-size:0.9em;
+}
+
+/* ====== القائمة الجانبية ====== */
+#sidebar {
+  position: fixed; top: 70px; left: 0;
+  width: 240px; height: calc(100% - 70px);
+  background: #fff; border-right: 2px solid #32CD32;
+  box-shadow: 2px 0 6px rgba(0,0,0,0.2);
+  overflow-y: auto; transition: transform 0.3s ease;
+  z-index: 1500;
+}
+#sidebar.hidden { transform: translateX(-100%); }
+
+#toggleSidebar {
+  position: fixed; top: 90px; left: 10px;
+  z-index: 1600; background: #32CD32;
+  color: #fff; border: none; border-radius: 6px;
+  padding: 8px 10px; cursor: pointer; font-weight: bold;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+}
+#toggleSidebar:hover { background:#228B22; }
+
+.sidebar-section {
+  padding: 10px;
+  border-bottom: 1px solid #ccc;
+}
+.sidebar-section h3 {
+  margin-top: 0; color: #228B22; font-size: 16px;
+}
+.sidebar-section button {
+  width: 100%; margin: 4px 0; padding: 8px;
+  border: none; border-radius: 6px; color: #fff;
+  font-weight: bold; cursor: pointer;
+}
+.show { background:#228B22; }
+.hide { background:#b22222; }
+.reset { background:#32CD32; }
+
+.layer-item {
+  margin: 5px 0; padding: 5px;
+  border-radius: 6px;
+  background: #f5f5f5;
+  cursor: pointer; font-size: 14px;
+  transition: background 0.2s;
+}
+.layer-item:hover {
+  background: #e0ffe0;
+}
+
+/* ====== شاشة التحميل ====== */
+#loader {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  background: rgba(50,205,50,0.85);
+  display: flex; flex-direction: column;
+  justify-content: center; align-items: center;
+  z-index: 9999;
+  backdrop-filter: blur(4px);
+  transition: opacity 0.6s ease;
+}
+.loader-logo {
+  width: 120px; height: 120px; margin-bottom: 20px;
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  0% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.1); opacity: 0.8; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.spinner {
+  border: 6px solid rgba(255,255,255,0.4);
+  border-top: 6px solid white;
+  border-radius: 50%;
+  width: 60px; height: 60px;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+#loader p {
+  margin-top: 15px;
+  font-weight: bold;
+  color: #fff;
+  font-size: 16px;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}
+</style>
+</head>
+
+<body>
+<!-- شاشة التحميل -->
+<div id="loader">
+  <img src="logo.png" alt="شعار الجهاز" class="loader-logo">
+  <div class="spinner"></div>
+  <p>جارٍ تحميل الخريطة والطبقات...</p>
+</div>
+
+<header>
+  <img src="logo.png" alt="شعار GIS">
+  <h1>خريطة مجمع المصالح الحكومية بمحافظة الوادي الجديد</h1>
+</header>
+
+<!-- زر القائمة الجانبية -->
+<button id="toggleSidebar">☰ القوائم</button>
+
+<!-- القائمة الجانبية -->
+<div id="sidebar" class="hidden">
+  <div class="sidebar-section">
+    <h3>التحكم في الطبقات</h3>
+    <button class="show" id="showAll">عرض كل الطبقات</button>
+    <button class="hide" id="hideAll">إخفاء كل الطبقات</button>
+    <button class="reset" id="resetMap">إعادة ضبط العرض</button>
+  </div>
+  <div class="sidebar-section">
+    <h3>الطبقات</h3>
+    <div id="layerList"></div>
+  </div>
+</div>
+
+<!-- الخريطة -->
+<div id="map"></div>
+
+<footer>إعداد جهاز معلومات شبكات المرافق - محافظة الوادي الجديد</footer>
+
+<script>
+/* إعداد الخريطة */
+var map = L.map("map").setView([25.687, 30.841], 16);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, attribution: "© OpenStreetMap"
+}).addTo(map);
+
+/* أيقونات وألوان */
+const iconSet = {
+  internet: L.icon({iconUrl:"https://cdn-icons-png.flaticon.com/512/483/483947.png",iconSize:[20,20]}),
+  water: L.icon({iconUrl:"https://cdn-icons-png.flaticon.com/512/1048/1048943.png",iconSize:[20,20]}),
+  sewer: L.icon({iconUrl:"https://cdn-icons-png.flaticon.com/512/4321/4321858.png",iconSize:[20,20]}),
+  electric: L.icon({iconUrl:"https://cdn-icons-png.flaticon.com/512/2460/2460429.png",iconSize:[20,20]}),
+  station: L.icon({iconUrl:"https://cdn-icons-png.flaticon.com/512/562/562678.png",iconSize:[28,28]})
+};
+const colors = {
+  internet:"#00cc66", water:"#007bff",
+  sewer:"#800080", electric:"#ff0000"
+};
+
+/* ملفات الطبقات */
+const layersInfo = {
+  "خطوط الكهرباء ⚡": {file:"electric_lines.geojson",color:colors.electric},
+  "محول كهرباء ⚡": {file:"electric_points.geojson",icon:iconSet.electric},
+  "خطوط الإنترنت 🌐": {file:"landline_lines.geojson",color:colors.internet},
+  "صناديق الإنترنت 🌐": {file:"landline_points.geojson",icon:iconSet.internet},
+  "خطوط الصرف الصحي 💧": {file:"Sewer_line.geojson",color:colors.sewer},
+  "غرف تفتيش الصرف 💧": {file:"Sewer_points1.geojson",icon:iconSet.sewer},
+  "غرف غسيل الصرف 💧": {file:"Sewer_points2.geojson",icon:iconSet.sewer},
+  "محابس الصرف 💧": {file:"Sewer_points3.geojson",icon:iconSet.sewer},
+  "محطة الرفع 💧": {file:"Sewer_station.geojson",icon:iconSet.station},
+  "خطوط المياه 🚰": {file:"water_lines.geojson",color:colors.water},
+  "محابس المياه 🚰": {file:"water_points.geojson",icon:iconSet.water}
+};
+
+let allLayers={}, layerBounds={};
+let total=Object.keys(layersInfo).length, loaded=0;
+
+for (const [name, info] of Object.entries(layersInfo)){
+  fetch("layers/"+info.file)
+  .then(r=>r.json())
+  .then(data=>{
+    const layer=L.geoJSON(data,{
+      pointToLayer:(f,latlng)=>{
+        if (info.icon) return L.marker(latlng,{icon:info.icon});
+        return L.circleMarker(latlng,{radius:3,fillColor:info.color||"#999",color:"#fff",weight:1});
+      },
+      style:{color:info.color||"#999",weight:2,fillOpacity:0.7},
+      onEachFeature:(f,l)=>{
+        let html="";
+        for (const k in f.properties) html+=`<b>${k}:</b> ${f.properties[k]}<br>`;
+        l.bindPopup(html);
+      }
+    });
+    allLayers[name]=layer;
+    layerBounds[name]=layer.getBounds();
+    addLayerItem(name);
+    loaded++;
+    if(loaded===total) finishLoading();
+  })
+  .catch(()=>console.warn("⚠️ لم يتم تحميل:",info.file));
+}
+
+/* إضافة أسماء الطبقات للقائمة الجانبية */
+function addLayerItem(name){
+  const div=document.createElement("div");
+  div.className="layer-item";
+  div.innerText=name;
+  div.onclick=()=>{
+    if(map.hasLayer(allLayers[name])){ map.removeLayer(allLayers[name]); div.style.background="#f5f5f5"; }
+    else { map.addLayer(allLayers[name]); div.style.background="#e0ffe0";
+      if(layerBounds[name] && layerBounds[name].isValid()) map.fitBounds(layerBounds[name]);
+    }
+  };
+  document.getElementById("layerList").appendChild(div);
+}
+
+/* عند اكتمال التحميل */
+function finishLoading(){
+  document.getElementById("showAll").onclick=()=>{
+    Object.entries(allLayers).forEach(([n,l])=>{ map.addLayer(l); });
+  };
+  document.getElementById("hideAll").onclick=()=>{
+    Object.entries(allLayers).forEach(([n,l])=>{ map.removeLayer(l); });
+  };
+  document.getElementById("resetMap").onclick=()=>{
+    map.setView([25.687, 30.841], 16);
+  };
+  setTimeout(()=>{
+    document.getElementById("loader").style.opacity="0";
+    setTimeout(()=>document.getElementById("loader").style.display="none",600);
+  },1000);
+}
+
+/* فتح وإغلاق القائمة */
+document.getElementById("toggleSidebar").onclick=()=>{
+  document.getElementById("sidebar").classList.toggle("hidden");
+};
+
+/* تحديد الموقع */
+L.control.locate({
+  position:"topleft",
+  strings:{title:"تحديد موقعي الحالي"},
+  flyTo:true, locateOptions:{enableHighAccuracy:true}
+}).addTo(map);
+</script>
+</body>
+</html>
